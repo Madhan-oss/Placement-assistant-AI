@@ -1,0 +1,62 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: placement_user
+      POSTGRES_PASSWORD: placement_pass
+      POSTGRES_DB: placement_assistant
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/migrations/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U placement_user"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://placement_user:placement_pass@db:5432/placement_assistant
+      FLASK_ENV: production
+      SCHEDULER_ENABLED: "false" # run scraping as a separate worker, see docs/DEPLOYMENT.md
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "5000:5000"
+
+  scraper-worker:
+    # Local-only: runs the in-process APScheduler so you can test scraping/
+    # reminders/weekly-report without GitHub Actions while developing.
+    # In production (free-tier hosting) this is replaced by
+    # .github/workflows/scrape.yml and reminders.yml — see docs/DEPLOYMENT.md.
+    build: ./backend
+    restart: unless-stopped
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://placement_user:placement_pass@db:5432/placement_assistant
+      FLASK_ENV: production
+      SCHEDULER_ENABLED: "true"
+    command: ["python", "-c", "from app import create_app; app = create_app(); import time; [time.sleep(3600) for _ in iter(int, 1)]"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:

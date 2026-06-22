@@ -1,0 +1,31 @@
+name: Deadline Reminders and Weekly Report
+
+# Lightweight — just two HTTP calls, no Selenium needed. Runs daily for
+# reminders and once a week for the report.
+on:
+  schedule:
+    - cron: "30 8 * * *"     # 08:30 UTC daily — deadline reminders
+    - cron: "0 18 * * SUN"   # Sundays 18:00 UTC — weekly report
+  workflow_dispatch: {}
+
+jobs:
+  reminders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger deadline reminders
+        run: |
+          curl -X POST "${{ secrets.BACKEND_API_URL }}/triggers/deadline-reminders" \
+            -H "X-Internal-Key: ${{ secrets.INTERNAL_API_KEY }}" \
+            --fail --max-time 60
+
+  weekly-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event.schedule == '0 18 * * SUN' || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Trigger weekly report
+        run: |
+          curl -X POST "${{ secrets.BACKEND_API_URL }}/triggers/weekly-report" \
+            -H "X-Internal-Key: ${{ secrets.INTERNAL_API_KEY }}" \
+            --fail --max-time 60

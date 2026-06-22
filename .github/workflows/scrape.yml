@@ -1,0 +1,43 @@
+name: Scrape Havloc Jobs
+
+# Runs hourly for free on GitHub-hosted runners (2,000 free minutes/month
+# on free GitHub accounts — this job takes ~1-2 min/run, so well within
+# budget even running every hour, every day, all month).
+on:
+  schedule:
+    - cron: "0 * * * *"   # every hour, on the hour (UTC)
+  workflow_dispatch: {}     # lets you trigger it manually from the Actions tab
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Chrome
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Install Python dependencies
+        working-directory: backend
+        run: |
+          pip install --upgrade pip
+          pip install selenium beautifulsoup4 requests python-dotenv Flask Flask-SQLAlchemy
+
+      - name: Run scraper and push to backend
+        working-directory: backend
+        env:
+          HAVLOC_USERNAME: ${{ secrets.HAVLOC_USERNAME }}
+          HAVLOC_PASSWORD: ${{ secrets.HAVLOC_PASSWORD }}
+          HAVLOC_LOGIN_URL: ${{ secrets.HAVLOC_LOGIN_URL }}
+          HAVLOC_JOBS_URL: ${{ secrets.HAVLOC_JOBS_URL }}
+          BACKEND_API_URL: ${{ secrets.BACKEND_API_URL }}
+          INTERNAL_API_KEY: ${{ secrets.INTERNAL_API_KEY }}
+        run: python -m app.scraper.run_external_scrape
